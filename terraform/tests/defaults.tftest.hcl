@@ -282,3 +282,27 @@ run "endpoints_use_the_cc008_shape" {
     error_message = "dpus should be exposed for relating microcloud-dpu"
   }
 }
+
+run "nvidia_vgpu_inputs" {
+  command = plan
+
+  variables {
+    nvidia_vgpu_enabled            = true
+    nvidia_mig_config              = "{\"*\":[19]}"
+    nvidia_vgpu_heterogeneous_mode = true
+    nvidia_vgpu_auto_reboot        = true
+    config = {
+      "nvidia-vgpu-auto-reboot" = "false"
+    }
+  }
+
+  assert {
+    condition = (
+      juju_application.microcloud.config["nvidia-vgpu-enabled"] == "true" &&
+      juju_application.microcloud.config["nvidia-mig-config"] == "{\"*\":[19]}" &&
+      juju_application.microcloud.config["nvidia-vgpu-heterogeneous-mode"] == "true" &&
+      juju_application.microcloud.config["nvidia-vgpu-auto-reboot"] == "false"
+    )
+    error_message = "NVIDIA configuration must reach Juju with explicit config overrides"
+  }
+}

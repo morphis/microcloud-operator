@@ -12,7 +12,16 @@ resource "juju_application" "microcloud" {
     base     = var.base
   }
 
-  config             = var.config
+  # Only send new charm options when requested so older revisions still deploy.
+  # Explicit config keys override the dedicated module inputs.
+  config = merge(
+    var.nvidia_vgpu_enabled ? { "nvidia-vgpu-enabled" = "true" } : {},
+    var.nvidia_mig_config != "" ? { "nvidia-mig-config" = var.nvidia_mig_config } : {},
+    var.nvidia_vgpu_heterogeneous_mode ? { "nvidia-vgpu-heterogeneous-mode" = "true" } : {},
+    var.nvidia_vgpu_auto_reboot ? { "nvidia-vgpu-auto-reboot" = "true" } : {},
+    var.config,
+  )
+
   constraints        = var.constraints
   endpoint_bindings  = local.endpoint_bindings
   machines           = local.placed ? var.machines : null

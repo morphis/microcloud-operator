@@ -24,6 +24,7 @@ def _charm_stub():
 
     stub = MagicMock(spec=MicroCloudCharm)
     stub.config = {}
+    stub._ensure_nvidia_vgpu.return_value = None
     stub._stored.transient_since = 0.0
     stub._reconcile_unit.side_effect = lambda: MicroCloudCharm._reconcile_unit(stub)
     stub._problem_status.side_effect = lambda problem: MicroCloudCharm._problem_status(

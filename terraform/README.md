@@ -7,8 +7,8 @@ compose it from a product module for that. [`product/`](product/README.md) is
 one: it creates or reuses the model and wires MicroCloud to COS.
 
 `charmcraft.yaml` in the repository root is the source of truth for the charm's
-config options, storage and endpoints. This module deliberately does not restate
-them.
+config options, storage and endpoints. The module passes additional charm
+settings through its `config` map.
 
 Terraform and provider versions are in the generated table at the bottom of
 this file. Running the tests needs Terraform >= 1.7 for `mock_provider`, and
@@ -133,6 +133,14 @@ resource "juju_integration" "members" {
 Member units install the orchestrator's snap channels, so their own
 `snap-channel-*` options are ignored.
 
+### NVIDIA vGPU member hosts
+
+For a GPU member application, set `nvidia_vgpu_enabled = true` and supply a
+MIG layout using `nvidia_mig_config = jsonencode({ "*" = ["1g.24gb"] })`.
+Attach the NVIDIA vGPU Manager Debian package to the application with
+`juju attach-resource microcloud-gpu nvidia-vgpu-manager=./nvidia-vgpu-manager.deb`.
+Values in the `config` map override the corresponding NVIDIA inputs.
+
 ### Wiring up observability
 
 Integrations belong to the caller, not to this module. The `provides` and
@@ -251,6 +259,10 @@ No modules.
 | <a name="input_endpoint_bindings"></a> [endpoint\_bindings](#input\_endpoint\_bindings) | Bindings of endpoints to Juju spaces. An entry with no endpoint sets the<br/>application's default space. On MAAS the extra-bindings are what put each<br/>MicroCloud network on its own space. | <pre>set(object({<br/>    endpoint = optional(string)<br/>    space    = string<br/>  }))</pre> | `[]` | no |
 | <a name="input_machines"></a> [machines](#input\_machines) | Machines to place units on, e.g. ["0", "1", "2"]. The unit count becomes<br/>the size of this set; "units" must be left at 1 or match it. | `set(string)` | `[]` | no |
 | <a name="input_model_uuid"></a> [model\_uuid](#input\_model\_uuid) | UUID of the Juju model to deploy into. | `string` | n/a | yes |
+| <a name="input_nvidia_mig_config"></a> [nvidia\_mig\_config](#input\_nvidia\_mig\_config) | JSON mapping of GPU selectors to MIG GPU Instance profile lists. | `string` | `""` | no |
+| <a name="input_nvidia_vgpu_auto_reboot"></a> [nvidia\_vgpu\_auto\_reboot](#input\_nvidia\_vgpu\_auto\_reboot) | Allow the charm to request a Juju reboot when NVIDIA vGPU provisioning requires it. | `bool` | `false` | no |
+| <a name="input_nvidia_vgpu_enabled"></a> [nvidia\_vgpu\_enabled](#input\_nvidia\_vgpu\_enabled) | Provision vendor-specific NVIDIA VFIO vGPUs on this application's units. | `bool` | `false` | no |
+| <a name="input_nvidia_vgpu_heterogeneous_mode"></a> [nvidia\_vgpu\_heterogeneous\_mode](#input\_nvidia\_vgpu\_heterogeneous\_mode) | Enable mixed-size vGPU mode on supported NVIDIA GPUs or GPU Instances. | `bool` | `false` | no |
 | <a name="input_revision"></a> [revision](#input\_revision) | Charm revision to deploy. Defaults to the channel's latest. | `number` | `null` | no |
 | <a name="input_storage_directives"></a> [storage\_directives](#input\_storage\_directives) | Juju storage directives keyed by storage name, e.g.<br/>{ local = "maas-local,1,100G", ceph = "maas-ceph,3,100G" }. Both are optional: the<br/>charm accepts zero local disks and zero Ceph disks. Ceph disks are only<br/>allowed on units whose architecture is in the "ceph-osd-architectures"<br/>charm config (default "amd64"). | `map(string)` | `{}` | no |
 | <a name="input_units"></a> [units](#input\_units) | Number of units to deploy. With "machines" set, the unit count is the<br/>number of machines, so this must be left at 1 or match it. | `number` | `1` | no |

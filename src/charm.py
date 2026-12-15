@@ -87,6 +87,8 @@ import loopback
 import lxd_cluster
 import lxd_proxy
 import microcloud
+import nvidia_vgpu
+import nvidia_vgpu_setup
 import session
 import snap
 import storage_health
@@ -248,6 +250,8 @@ class MicroCloudCharm(ops.CharmBase):
         )
 
         # Actions
+        self.framework.observe(self.on.gpu_status_action, self._on_gpu_status_action)
+        self.framework.observe(self.on.reconcile_gpu_action, self._on_reconcile_gpu_action)
         self.framework.observe(self.on.status_action, self._on_status_action)
         self.framework.observe(self.on.dump_metrics_config_action, self._on_dump_metrics_config)
         self.framework.observe(self.on.add_control_plane_role_action, self._on_add_control_plane)
@@ -365,6 +369,57 @@ class MicroCloudCharm(ops.CharmBase):
         limit = int(self.config.get("session-timeout", 300)) + session.SESSION_GRACE
         return problem_status(problem, now - float(self._stored.transient_since), limit)
 
+    def _ensure_nvidia_vgpu(self) -> str | None:
+        """Provision the GPU host, returning any problem that prevents a join."""
+        try:
+            if not self.config["nvidia-vgpu-enabled"]:
+                nvidia_vgpu.disable_persistence()
+                return None
+
+            config = nvidia_vgpu_setup.parse_mig_config(str(self.config["nvidia-mig-config"]))
+            host = nvidia_vgpu.NvidiaVGPU(auto_reboot=bool(self.config["nvidia-vgpu-auto-reboot"]))
+            problem = host.ensure_prerequisites()
+            if problem:
+                return problem
+            try:
+                package = self.model.resources.fetch("nvidia-vgpu-manager")
+            except ops.ModelError:
+                return "nvidia-vgpu-enabled=true requires the nvidia-vgpu-manager resource"
+            problem = host.ensure_driver_installed(package)
+            if problem:
+                return problem
+            nvidia_vgpu.configure_layout(
+                config, bool(self.config["nvidia-vgpu-heterogeneous-mode"])
+            )
+        except BlockingIOError:
+            return Transient("Waiting for NVIDIA host GPU provisioning")
+        except nvidia_vgpu.HOST_ERRORS as exc:
+            return f"NVIDIA vGPU provisioning failed: {exc}"
+        return None
+
+    def _on_gpu_status_action(self, event: ops.ActionEvent) -> None:
+        try:
+            event.set_results(nvidia_vgpu.status())
+        except nvidia_vgpu.HOST_ERRORS as exc:
+            event.fail(f"Cannot read NVIDIA vGPU status: {exc}")
+
+    def _on_reconcile_gpu_action(self, event: ops.ActionEvent) -> None:
+        if not self.config["nvidia-vgpu-enabled"]:
+            event.fail("Set nvidia-vgpu-enabled=true before reconciling host GPUs")
+            return
+        try:
+            config = nvidia_vgpu_setup.parse_mig_config(str(self.config["nvidia-mig-config"]))
+            event.log("Reconciling NVIDIA MIG layouts, SR-IOV VFs and mixed-size mode")
+            nvidia_vgpu.configure_layout(
+                config,
+                bool(self.config["nvidia-vgpu-heterogeneous-mode"]),
+                force=bool(event.params.get("force", False)),
+            )
+        except nvidia_vgpu.HOST_ERRORS as exc:
+            event.fail(f"Cannot reconcile NVIDIA vGPUs: {exc}")
+            return
+        event.set_results({"result": "NVIDIA GPU configuration applied"})
+
     def _reconcile_unit(self) -> None:
         """Drive deployment or observe-only mode, then set status."""
         initialized = microcloud.is_initialized()
@@ -423,6 +478,15 @@ class MicroCloudCharm(ops.CharmBase):
 
         if mode_problem:
             self.unit.status = self._problem_status(mode_problem)
+            return
+
+        problem = self._ensure_nvidia_vgpu()
+        if problem:
+            if not initialized:
+                self._coordinator.publish_ready(ready=False)
+                self._relations.publish_member({}, ready=False)
+                self._sessions.stand_down(None)
+            self.unit.status = self._problem_status(problem)
             return
 
         # Set by the orchestrator's leader while systems wait to join.

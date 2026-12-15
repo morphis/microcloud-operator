@@ -175,3 +175,31 @@ variable "units" {
     error_message = "units contradicts machines: with machines set, the unit count is length(machines). Leave units at 1 or match it."
   }
 }
+
+variable "nvidia_vgpu_enabled" {
+  description = "Provision vendor-specific NVIDIA VFIO vGPUs on this application's units."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "nvidia_mig_config" {
+  description = "JSON mapping of GPU selectors to MIG GPU Instance profile lists."
+  type        = string
+  default     = ""
+  nullable    = false
+}
+
+variable "nvidia_vgpu_heterogeneous_mode" {
+  description = "Enable mixed-size vGPU mode on supported NVIDIA GPUs or GPU Instances."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "nvidia_vgpu_auto_reboot" {
+  description = "Allow the charm to request a Juju reboot when NVIDIA vGPU provisioning requires it."
+  type        = bool
+  default     = false
+  nullable    = false
+}

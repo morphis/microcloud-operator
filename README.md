@@ -132,3 +132,40 @@ DPU problems never block the unit. It adds them to its status instead, for examp
 * `cannot pair DPU <name>` or `cannot pair DPUs; see juju debug-log`: the LXD call failed.
 
 The `lxd_dpu` interface has no application data. Each unit publishes `member` (its LXD member name), `cluster-address` (the host's selected cluster address, which LXD advertises in join tokens and the only source the DPU agents accept) and `tokens` (the secret ID per DPU unit waiting to join). Each DPU unit publishes `name`, `host`, `address` and, once joined, `joined`. The `microcloud-dpu` README describes both sides.
+
+## NVIDIA vGPU member hosts
+
+Deploy a separate application for hosts with NVIDIA SR-IOV GPUs. Use Ubuntu
+26.04, enable virtualization, IOMMU and SR-IOV in firmware, and obtain the
+NVIDIA vGPU Manager R620 Debian package for the host architecture.
+
+```sh
+juju deploy ./microcloud_ubuntu@26.04-amd64.charm microcloud-gpu \
+  --to <gpu-machine> \
+  --resource nvidia-vgpu-manager=./nvidia-vgpu-ubuntu-620.70.04_amd64.deb \
+  --config nvidia-vgpu-enabled=true \
+  --config 'nvidia-mig-config={"*":["1g.24gb","1g.24gb","2g.48gb"]}'
+juju integrate microcloud:members microcloud-gpu:orchestrator
+juju run microcloud-gpu/0 gpu-status
+```
+
+Use profiles available on the installed GPUs. An explicit PCI address or GPU
+index overrides the wildcard. Clearing the MIG configuration disables MIG on
+managed GPUs once their vGPUs are idle. Set
+`nvidia-vgpu-heterogeneous-mode=true` to request mixed-size vGPUs where the
+hardware supports them.
+
+The charm provisions the host before the unit joins the cluster. Reboot the
+host when the unit requests it, or set `nvidia-vgpu-auto-reboot=true` to let
+Juju request the reboot. If Secure Boot rejects the NVIDIA modules, sign the
+modules and enroll the signing key. Shut down the VMs using vGPUs before
+changing the MIG layout, mixed-size mode or driver package. Run
+`juju run microcloud-gpu/0 reconcile-gpu` to reapply an existing configuration.
+The action's `force=true` permits destructive MIG layout changes with active
+assignments.
+
+`microcloud-nvidia-vgpu.service` restores the configuration ahead of LXD on
+boot. Inspect its log with `journalctl -b -u microcloud-nvidia-vgpu.service`.
+Disabling `nvidia-vgpu-enabled` stops provisioning and disables the boot
+service. To remove an existing MIG layout, clear `nvidia-mig-config` while
+provisioning is still enabled and the vGPUs are idle.

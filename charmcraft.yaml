@@ -94,6 +94,14 @@ parts:
       python3 tools/fetch-alert-rules.py
       craftctl default
 
+resources:
+  nvidia-vgpu-manager:
+    type: file
+    filename: nvidia-vgpu-manager.deb
+    description: >
+      NVIDIA vGPU Manager Debian package for the host OS and architecture.
+      Required when nvidia-vgpu-enabled=true.
+
 peers:
   cluster:
     interface: microcloud-peer
@@ -429,7 +437,53 @@ config:
       description: >
         Port on which the ovn-exporter snap listens on loopback.
 
+    nvidia-vgpu-enabled:
+      type: boolean
+      default: false
+      description: >
+        Provision this unit's NVIDIA GPUs for vendor-specific VFIO vGPU
+        and optional MIG-backed vGPU.
+
+    nvidia-mig-config:
+      type: string
+      default: ""
+      description: >
+        JSON mapping of PCI address or GPU index to a list of MIG GPU Instance
+        profile names or IDs. Use "*" for all MIG-capable NVIDIA GPUs, e.g.
+        '{"*": ["1g.24gb", "1g.24gb", "2g.48gb"]}'. An empty configuration
+        disables MIG on managed GPUs when they have no active vGPUs.
+
+    nvidia-vgpu-heterogeneous-mode:
+      type: boolean
+      default: false
+      description: >
+        Enable mixed-size time-sliced vGPU mode on supported GPUs or MIG GPU
+        Instances.
+
+    nvidia-vgpu-auto-reboot:
+      type: boolean
+      default: false
+      description: >
+        Let Juju reboot the host when IOMMU, nouveau blacklist or NVIDIA vGPU
+        driver changes require it. If the same issue persists after reboot,
+        the unit blocks. When false, the unit requests a manual reboot.
+
 actions:
+  gpu-status:
+    description: >
+      Report the NVIDIA vGPU Manager version, IOMMU status, MIG mode,
+      GPU Instances, SR-IOV VF counts and active vGPUs on this unit.
+
+  reconcile-gpu:
+    description: >
+      Re-apply MIG layouts, SR-IOV VFs and mixed-size mode on this unit.
+      Destructive MIG layout changes require idle vGPUs or force=true.
+    params:
+      force:
+        type: boolean
+        default: false
+        description: Permit destroying MIG instances with active vGPUs.
+
   status:
     description: >
       Print the detected charm mode and the cluster members as seen by this
